@@ -195,6 +195,27 @@ now**, **On the TV**, **Beside the game**, **On the device's screen**; for **Arr
 The app takes the device's own second screen for the companion: the first one Android reports besides the main one. A
 TV or monitor never counts as the device's second screen. Only the AYN Thor is tested as a dual-screen device.
 
+### Can a Pixel Watch show the companion?
+
+Only in an app built for it: the release APK does not have it. Built with `-PnxWatch=true`, with the watch app from
+`android/watch` on the watch, the game keeps the phone's whole screen and its companion shows on a Wear OS watch paired
+with that phone ([android/watch/README.md](../../../android/watch/README.md) says how to build and install the two).
+
+1. Start a game that has a companion on the phone. The watch says **Companion ready**; tap it, or open **Peanuts** on
+   the watch.
+2. The page shows fitted to the watch. Turn the crown to zoom in or out. Zoomed in, a drag that starts at the edge of
+   the screen moves the page; any other touch is a touch on the page, with the page's haptics on the watch.
+3. The watch's screen stays on while the page is there. Press the crown to leave: the companion goes back to where it
+   shows without a watch.
+
+While the watch shows the page, the page beside the game gives the game the whole screen; the in-game menu's
+**Companion** still opens it over the game.
+
+With the phone on Wi-Fi (or running a hotspot the watch can join), the watch turns its own Wi-Fi on and takes the page
+straight from the phone, up to 30 frames a second; it says **Wi-Fi** at the foot of the screen. Without Wi-Fi the page
+comes over Bluetooth, a few frames a second for a page that moves a lot, and the watch says **Bluetooth** when the Wi-Fi
+link drops.
+
 ### What does the second screen show while I am in the app, not in a game?
 
 On a device with a second screen, while Settings › Screens › **Bottom screen** is on (the default), the second screen

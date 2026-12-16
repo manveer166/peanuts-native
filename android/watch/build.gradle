@@ -1,0 +1,49 @@
+// The watch app (README.md). The Wear OS Data Layer delivers messages only between apps with the same application ID and the same signing key, so this build
+// takes the phone build's -PnxApp / -PnxAppId (the same ID as android/app's) and, with -PnxRelease=true, the same release key from NX_SIGN_STORE,
+// NX_SIGN_ALIAS and NX_SIGN_PASS. Without it both builds are signed with this computer's debug key: build both on the same computer
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+def nxApp = providers.gradleProperty('nxApp').getOrElse('peanuts')
+if (nxApp && !(nxApp ==~ /[a-z][a-z0-9]*/)) throw new GradleException("nxApp must be lower-case letters and digits, not $nxApp")
+def nxAppId = providers.gradleProperty('nxAppId').getOrElse(nxApp)
+if (nxAppId && !(nxAppId ==~ /[a-z][a-z0-9]*/)) throw new GradleException("nxAppId must be lower-case letters and digits, not $nxAppId")
+def nxRelease = providers.gradleProperty('nxRelease').getOrElse('false') == 'true'
+def signStore = System.getenv('NX_SIGN_STORE'), signAlias = System.getenv('NX_SIGN_ALIAS'), signPass = System.getenv('NX_SIGN_PASS')
+if (nxRelease && !(signStore && signAlias && signPass && new File(signStore).isFile()))
+    throw new GradleException('nxRelease needs the release key the phone app is signed with: NX_SIGN_STORE, NX_SIGN_ALIAS and NX_SIGN_PASS')
+
+android {
+    namespace 'dev.peanuts.watch'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId nxApp ? "dev.nxnative.android.$nxAppId" : 'dev.nxnative.android'   // the phone app's (android/app/build.gradle)
+        minSdk 30   // Wear OS 3
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+    sourceSets {
+        main { java.srcDirs += 'src/shared/java' }   // WatchProto, which the phone's -PnxWatch build takes too
+    }
+    signingConfigs {
+        if (nxRelease) live { storeFile file(signStore); storePassword signPass; keyAlias signAlias; keyPassword signPass }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig nxRelease ? signingConfigs.live : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+}

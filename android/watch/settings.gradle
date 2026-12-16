@@ -1,0 +1,10 @@
+// The Peanuts Native watch app: the game's companion on a Pixel Watch (README.md). A build of its own beside android/app, run with android/app's wrapper:
+//   cd android/watch && ../app/gradlew assembleDebug
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = 'peanuts-watch'

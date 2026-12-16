@@ -130,9 +130,10 @@ public final class Companion {
         if (shown != null) {
             // Hidden, not dismissed: a window made again came back black until the companion drew something new (its page is only sent when it changes)
             try { shown.hide(); } catch (RuntimeException ignored) {}
-            try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) {}   // hide() runs no onStop: the runtime is told here, and held fingers are released
+            PageTap.present(false);   // hide() runs no onStop: the runtime is told here (a watch's view goes too, below), and held fingers are released
             Log.i(TAG, "the game left the foreground: the companion is off the second display until it is back");
         }
+        WatchHook.away();   // a watch's view pauses with the game
     }
 
     /** The game is in front again (GameActivity.onStart): the companion is shown again when this run had it. */
@@ -141,6 +142,7 @@ public final class Companion {
         away = false;
         if (stopped) return;
         tellPage(game, "free");
+        if (allowed) WatchHook.back(game);
         if (wanted >= 0 && !hidden) { if (GameScreen.mode() < 0) openPage(game); else GameScreen.back(); }
         place(game);   // the game may come back on another display (Recents): it goes home first, the companion is shown after that
     }
@@ -204,7 +206,7 @@ public final class Companion {
                 if (hidden) return;   // a four-finger tap hid it (toggleScreen)
                 if (shown != null) {
                     if (shown.isShowing()) return;
-                    try { shown.show(); try { Bridge.present(true); } catch (UnsatisfiedLinkError ignored) {} return; }
+                    try { shown.show(); PageTap.present(true); return; }
                     catch (RuntimeException e) { Log.w(TAG, "companion not shown again: " + e); shown = null; }   // its display went away meanwhile
                 }
                 if (!screenUp || !screenPage) show(game, decidingGameName, dm);   // nothing up (back from the background, or Android closed CompanionScreen: Recents, Home), or only the black screen of a game on the TV
@@ -231,7 +233,7 @@ public final class Companion {
         if (shown != null) {
             try { shown.dismiss(); } catch (RuntimeException ignored) {}
             shown = null;
-            try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) {}
+            PageTap.present(false);
         }
     }
 
@@ -404,7 +406,7 @@ public final class Companion {
                 GameScreen.away();
                 if (shown != null) {
                     try { shown.hide(); } catch (RuntimeException ignored) {}
-                    try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) {}   // as away(): the runtime is told, held fingers are released
+                    PageTap.present(false);   // as away(): the runtime is told (a watch that shows the page keeps it), held fingers are released
                 }
                 if (screenUp && screenPage) { screenUp = false; screenPage = false; CompanionScreen.close(); }   // the companion on the built-in display (Swap screens, the TV)
                 tell(game, "none");
@@ -429,6 +431,7 @@ public final class Companion {
     /** Starts the game hold and, once the host has decided whether a companion loaded, shows it (or leaves the display alone). Keeps trying as displays come and go. */
     public static void start(Activity game, String gameName) {
         if (listener != null) return;
+        PageTap.reset();   // nothing is known of this game's page yet
         // A pack from before main.orig.bin gets the file now, on a thread of its own, before the host starts: the runtime waits for it (dev.peanuts.pack.PackUpgrade)
         try { dev.peanuts.pack.PackUpgrade.atGameStart(game); } catch (RuntimeException e) { Log.w(TAG, "pack upgrade: " + e); }
         stopped = false;
@@ -487,6 +490,7 @@ public final class Companion {
 
     public static void stop() {
         tell(held, "stopped");
+        WatchHook.stop();
         closeHere();
         CompanionBeside.stop();
         stopped = true;
@@ -527,6 +531,7 @@ public final class Companion {
         allowed = true;
         show(game, decidingGameName, dm);
         CompanionBeside.update();   // no screen took it: beside the game, with a controller
+        WatchHook.start(game, decidingGameName);   // a Pixel Watch can show it too (a -PnxWatch build; nothing otherwise)
     }
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
@@ -597,7 +602,8 @@ public final class Companion {
     /** Whether the companion may show beside the game (CompanionBeside): it has loaded, the game is in front on a device without a second screen of its own and
      *  not on a TV, and no other screen shows the companion (a TV with Companion on a TV, the device's screen while the game is on a TV) */
     static boolean besideFree(Activity game) {
-        return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game);
+        return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game)
+                && !WatchHook.viewing();   // a watch shows it: the game keeps the whole screen
     }
 
     public static boolean inMenu(Activity game) {

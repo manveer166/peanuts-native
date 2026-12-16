@@ -23,8 +23,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Map;
 
 /**
@@ -43,7 +41,7 @@ final class CompanionPage {
     private PageSurface surface;  // the PageSurface, null elsewhere
     private LinearLayout textRoot;
     private Bitmap bitmap;
-    private ByteBuffer pixels;
+    private long frameNo;   // the number of the frame the bitmap holds (PageTap)
     private int pw, ph;   // the page's size
     private int pollTick;
 
@@ -112,11 +110,12 @@ final class CompanionPage {
     private boolean started;
 
     void start() {
-        if (!started) { started = true; if (showing++ == 0) { try { Bridge.present(true); } catch (UnsatisfiedLinkError ignored) { } } }
+        if (!started) { started = true; if (showing++ == 0) PageTap.present(true); }
         poll();
     }
     void stop() {
-        if (started) { started = false; if (--showing == 0) { try { Bridge.present(false); } catch (UnsatisfiedLinkError ignored) { } } }
+        if (started) { started = false; if (--showing == 0) PageTap.present(false); }
+        PageTap.forget(this);
         ui.removeCallbacksAndMessages(null);
         if (brightnessObserver != null) { try { getContext().getContentResolver().unregisterContentObserver(brightnessObserver); } catch (RuntimeException ignored) { } brightnessObserver = null; }
     }
@@ -169,15 +168,15 @@ final class CompanionPage {
             if (w != pw || h != ph) {
                 pw = w; ph = h;
                 bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+                frameNo = 0;
                 if (image != null) image.setImageBitmap(bitmap); else surface.bitmap(bitmap);
-                // This window's bitmap is empty: ask for the frame there is. Without it a window made again (the game back from the background, the display
-                // attached again) stayed black until the companion drew something new, since a frame is handed out once (seen on the AYN Thor, 2026-11-15)
-                try { Bridge.frameAgain(); } catch (UnsatisfiedLinkError ignored) { }
+                // This window's bitmap is empty: it takes the frame there is from PageTap, which keeps the last one (and asks the host again for a new size).
+                // Before, a window made again (the game back from the background, the display attached again) stayed black until the companion drew something
+                // new, since a frame is handed out once (seen on the AYN Thor, 2026-11-15); and a second page (over the game and beside it at once, or a watch)
+                // took frames the first one then missed
             }
-            boolean fresh;
-            try { fresh = Bridge.frame(pixels, w, h); } catch (UnsatisfiedLinkError e) { fresh = false; }
-            if (fresh) { pixels.rewind(); bitmap.copyPixelsFromBuffer(pixels); if (image != null) image.invalidate(); else surface.paint(); }
+            long n = PageTap.poll(w, h);
+            if (n != 0 && n != frameNo) { frameNo = PageTap.copy(bitmap); if (image != null) image.invalidate(); else surface.paint(); }
             crt();
             if (page.getVisibility() != View.VISIBLE) { page.setVisibility(View.VISIBLE); textRoot.setVisibility(View.GONE); }
             pollHaptic();
@@ -198,7 +197,7 @@ final class CompanionPage {
     private boolean panelSet;
     private void tellPanel() {
         if (panelSet || page.getWidth() <= 0 || page.getHeight() <= 0) return;
-        try { Bridge.panel(page.getWidth(), page.getHeight()); panelSet = true; } catch (UnsatisfiedLinkError ignored) { }
+        panelSet = PageTap.panel(page.getWidth(), page.getHeight());
     }
 
     /** A touch on the page view, in the view's pixels: the runtime knows the view's size (tellPanel) and maps them to its page itself */
@@ -212,7 +211,7 @@ final class CompanionPage {
         int idx = action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP ? e.getActionIndex() : -1;
         for (int i = 0; i < e.getPointerCount(); i++) {
             if (idx >= 0 && i != idx) continue;
-            try { Bridge.touch(e.getPointerId(i), e.getX(i), e.getY(i), down); } catch (UnsatisfiedLinkError ignored) { return false; }
+            try { PageTap.touch(this, e.getPointerId(i), e.getX(i), e.getY(i), down); } catch (UnsatisfiedLinkError ignored) { return false; }
         }
         return true;
     }
@@ -287,7 +286,7 @@ final class CompanionPage {
 
     private void pollHaptic() {
         Bridge.HapticPulse pulse;
-        try { pulse = Bridge.hapticPulse(); } catch (UnsatisfiedLinkError e) { return; }
+        try { pulse = PageTap.haptic(this); } catch (UnsatisfiedLinkError e) { return; }
         if (pulse == null) return;
         if (pulse.respectSystem && !systemHapticsEnabled()) return;
         int viewFlags = pulse.respectSystem ? 0 : HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING;

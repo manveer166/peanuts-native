@@ -39,7 +39,7 @@ class Toggle(unittest.TestCase):
     def test_toggle_hides_like_away_and_brings_the_page_when_nothing_was_there(self):
         t = body(self.c, 'public static Boolean toggleScreen(Activity game)', '/** Starts the game hold')
         self.assertIn('shown.hide()', t)            # hidden, not dismissed: the companion comes back with its page
-        self.assertIn('Bridge.present(false)', t)   # held fingers released, as away()
+        self.assertIn('PageTap.present(false)', t)   # held fingers released, as away() (PageTap tells the runtime, unless a watch still shows the page)
         self.assertIn('GameScreen.away()', t)
         self.assertIn('wanted = GameScreen.PLAYING', t)
         self.assertIn('if (allowed) place(game);', t)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Peanuts</string>
+    <string name="looking">Looking for your phone…</string>
+    <string name="not_connected">Not connected to your phone</string>
+    <string name="no_link">Peanuts Native on your phone has no watch link</string>
+    <string name="idle">Start a game with a companion on your phone</string>
+    <string name="waiting">Waiting for %1$s</string>
+    <string name="paused">%1$s is paused on your phone</string>
+    <string name="hint">Crown: zoom\nZoomed in, drag from the edge to move</string>
+    <string name="link_wifi">Wi-Fi</string>
+    <string name="link_bluetooth">Bluetooth</string>
+    <string name="channel">Companion</string>
+    <string name="ready_title">Companion ready</string>
+    <string name="ready_text">%1$s: tap to show it here</string>
+</resources>

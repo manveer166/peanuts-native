@@ -1,0 +1,4 @@
+# The watch app's build output and this computer's SDK path
+/build/
+/.gradle/
+/local.properties
