@@ -39,6 +39,8 @@ final class CtrlScreen {
         if (end != null && end[0] == 1 && screen != null) screen.touchPlays(end[2] == 1);
     }
 
+    static boolean isOpen() { return open; }
+
     static void screen(GameActivity a) { screen = a; open = state().startsWith("open"); sync(); }
 
     static void gone(GameActivity a) {

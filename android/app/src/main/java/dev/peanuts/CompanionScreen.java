@@ -34,6 +34,7 @@ import android.view.WindowManager;
 public final class CompanionScreen extends Activity {
     static CompanionScreen current;
     private CompanionPage page;
+    private dev.nxnative.android.PhonePad pad;   // this screen is the controller too: the game is on a TV, a monitor or DeX
     private Dialog panel;
     private boolean started, running, resumed, top;
 
@@ -81,6 +82,20 @@ public final class CompanionScreen extends Activity {
     private void content(android.content.Intent i) {
         if (page != null || panel == null) return;   // the page stays once it is up
         Window p = panel.getWindow();
+        if (pad == null && Companion.padHere()) {
+            pad = dev.nxnative.android.PhonePad.open(this);
+            if (pad != null) {
+                p.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // as the page: the keys stay the game's
+                panel.setContentView(pad);
+            }
+        }
+        if (pad != null) {
+            if (!Companion.screenPage()) return;   // the controller alone, until a companion loads
+            page = new CompanionPage(this, p, i.getStringExtra("name"));
+            pad.page(page.create(), page);
+            if (started && panel.isShowing()) run(true);
+            return;
+        }
         if (Companion.screenPage()) {
             page = new CompanionPage(this, p, i.getStringExtra("name"));   // the page makes the panel NOT_FOCUSABLE
             panel.setContentView(page.create());
@@ -121,6 +136,7 @@ public final class CompanionScreen extends Activity {
     @Override protected void onStop() { started = false; run(false); super.onStop(); }
     @Override protected void onDestroy() {
         run(false);
+        closePad();
         if (panel != null) { try { panel.dismiss(); } catch (RuntimeException ignored) {} panel = null; }
         if (current == this) { current = null; Companion.screenGone(); }   // gone without close(): Home or Recents on this display (noHistory)
         super.onDestroy();
@@ -158,9 +174,12 @@ public final class CompanionScreen extends Activity {
     /** Its display is the top one (see onTopResumedActivityChanged) */
     static boolean onTop() { CompanionScreen s = current; return s != null && s.top; }
 
+    private void closePad() { if (pad != null) pad.close(); }
+
     static void close() {
         CompanionScreen s = current;
         current = null;
+        if (s != null) s.closePad();   // at once: the game's window has its controls back before this one is gone
         if (s != null && !s.isFinishing()) s.finish();
     }
 }

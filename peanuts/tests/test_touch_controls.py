@@ -127,8 +127,8 @@ class Wiring(unittest.TestCase):
         t = VIEW.read_text(encoding='utf-8')
         # Auto, hidden by a controller: a finger down brings them back first (the host takes the controls again, apply), and the same event goes on to the host
         # below, so it presses what it lands on (one tap, not two); a controller's next press hides them again (setGamepad)
-        down = t.index('if (available && rule.touchAfterPad(mode)) {')
-        self.assertLess(down, t.index('if (rule.down(now) && wouldShow()) {'))
+        down = t.index('if (available && !toPage && rule.touchAfterPad(mode)) {')
+        self.assertLess(down, t.index('if (rule.down(now) && wouldShow() && !toPage) {'))
         self.assertLess(t.index('apply();   // the host takes the controls again before this touch goes on to it below', down), t.index('send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));', down))
 
     def test_companion_pad_never_writes_over_the_touch_controls(self):
@@ -150,7 +150,7 @@ class Wiring(unittest.TestCase):
         page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
         editor = (VIEW.parent / 'TouchEditor.java').read_text(encoding='utf-8')
         # a game's last frame is kept when it pauses (not for a turn of the screen), scaled down by PixelCopy, under its title ID only
-        self.assertIn('if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, controls.pictureRect(), titleId());', game)
+        self.assertIn('if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, ownControls.pictureRect(), titleId());', game)
         self.assertIn('Rect src = EditorBackdrop.titleId(titleId) ? source(surface, picture) : null;', cap)
         self.assertIn('static boolean titleId(String id) { return id != null && id.matches("[0-9A-Fa-f]{16}"); }', bd)
         # written to a .tmp and renamed; a picture of your own decoded at most MAX_SIDE, never whole
@@ -249,9 +249,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (PadOrder.wakes(axisValues, have.length)) controls.setGamepad(true);', game)
         self.assertIn('if (pads.isEmpty()) controls.setGamepad(false);', game)
         self.assertNotIn('controls.setGamepad(!pads.isEmpty())', game)
-        self.assertIn('private boolean visible() { return available && rule.shown(mode); }', t)
+        self.assertIn('private boolean visible() { return available && !parked && rule.shown(mode); }', t)
         # Hide after no touch: the touch that brings them back goes nowhere; Touch beside the buttons off drops a touch on no control
-        self.assertIn('if (rule.down(now) && wouldShow()) {', t)   # only when the controls would show: a hidden or Off controller never eats a touch
+        self.assertIn('if (rule.down(now) && wouldShow() && !toPage) {', t)   # only when the controls would show: a hidden or Off controller never eats a touch
         self.assertIn('if (!beside && active() && !onControls(e.getX(i), e.getY(i))) { dropped.add(id); break; }', t)
 
     def test_home_capture_and_buttons_of_your_own(self):
@@ -261,7 +261,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('float[] f = new float[nHost * 6];', t)
         self.assertIn('available = kept == nHost;', t)
         self.assertIn('controls.onHome = () -> InGamePanel.toggle(this, false);', game)
-        self.assertIn('controls.onCapture = () -> GameCapture.take(this, surface, controls.pictureRect(),', game)
+        self.assertIn('controls.onCapture = () -> GameCapture.take(this, surface, ownControls.pictureRect(),', game)
         cap = (VIEW.parent / 'GameCapture.java').read_text(encoding='utf-8')
         self.assertIn('Environment.DIRECTORY_PICTURES + "/Peanuts"', cap)
         self.assertIn('PixelCopy.request(surface, src, bmp,', cap)   # src: the picture in the surface buffer's pixels

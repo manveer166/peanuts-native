@@ -44,12 +44,19 @@ public final class RotationWatch implements DisplayManager.DisplayListener {
 
     /** The rotation now (a configuration change, the game's start). */
     public void now() {
-        Display d = activity.getDisplay();
+        Display d = held();
         if (d != null) rotation.set(d.getRotation());
     }
 
+    /** The display that turns with the motion sensors: the game's, but the device's own screen while the game is on a TV or monitor */
+    private Display held() {
+        if (!dev.peanuts.Screens.onTv(activity)) return activity.getDisplay();
+        DisplayManager m = activity.getSystemService(DisplayManager.class);
+        return m == null ? null : m.getDisplay(Display.DEFAULT_DISPLAY);
+    }
+
     @Override public void onDisplayChanged(int displayId) {
-        Display d = activity.getDisplay();
+        Display d = held();
         if (d != null && d.getDisplayId() == displayId) rotation.set(d.getRotation());
         if (displaysChanged != null) displaysChanged.run();   // a display that turns into a TV output without being added (docking)
     }

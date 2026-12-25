@@ -67,7 +67,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private Overlay.Block tagBlock, fpsBlock;   // the build tag and the items as pixels for the host's present (fpsTick)
     private String fpsShown;   // the text the top-right view has (Overlay.key): set again only when it changes
     private static Boolean overlayEnv;   // DM_OVERLAY in env.txt: overrides the setting for this run (static: a screen created again keeps it)
-    private TouchControls controls;
+    private TouchControls controls;       // the on-screen controls that have the host: this window's, or the device's screen's while the game is on a TV (PhonePad)
+    private TouchControls ownControls;    // this window's
     private SurfaceView gameSurface;   // its last frame is kept when the game pauses (GameCapture.keepFrame)
     private SidePanel panel;
     private final HashSet<Integer> pads = new HashSet<>();   // the gamepads with a player: the on-screen controls hide while there is one
@@ -129,7 +130,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         overlay = overlayText(Gravity.BOTTOM | Gravity.START, 1f);
         root.addView(overlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
         // The on-screen controls take every touch and pass it to the host, which tells controls from touchscreen fingers
-        controls = new TouchControls(this, Native.hasInput());
+        controls = ownControls = new TouchControls(this, Native.hasInput());
         controls.setGame(titleId());   // a layout of its own where the game has one (GameLayouts)
         root.addView(controls, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         dev.peanuts.CompanionBeside.attach(this, root, surface, controls);   // PEANUTS: the companion beside the game on one screen, with a controller (#1013)
@@ -155,12 +156,12 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         stats = new Overlay(this);
         panel = new SidePanel(this, new SidePanel.Rows() {
             @Override public void controls(LinearLayout box) { controls.controlRows(GameActivity.this, box); }
-            @Override public void position(LinearLayout box) { controls.positionRows(GameActivity.this, box); }
+            @Override public void position(LinearLayout box) { ownControls.positionRows(GameActivity.this, box); }
         });
         root.addView(panel, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         controls.openSettings = panel::open;
         controls.onHome = () -> InGamePanel.toggle(this, false);   // the on-screen Home: the game menu, as a controller's Home opens it
-        controls.onCapture = () -> GameCapture.take(this, surface, controls.pictureRect(),
+        controls.onCapture = () -> GameCapture.take(this, surface, ownControls.pictureRect(),
                 "Peanuts " + titleId() + " " + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()));
         combo = new PadPanel.Combo(Prefs.panelPad(this));   // Settings › Controller: in-game panel
         panel.padButtons(PadPanel.confirmBack(Prefs.padMap(this, id), 0));   // the game's own A and B, as the host maps them from this start (PEANUTS: 0, Xbox button label swap removed)
@@ -1188,8 +1189,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
-            controls.setAspect(picAspect);
-            controls.setPicture(runStretch = stretch, runPictureSize = picSize);
+            ownControls.setAspect(picAspect);
+            ownControls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
             int r = Native.start(args, env.toArray(new String[0]), log.getPath(), files.getPath());
             if (r != 0) throw new IOException("the host did not start (" + r + (r == -1 ? ": a start was already tried in this process" : "") + ")");
@@ -1282,7 +1283,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         } catch (IOException e) { Native.note("[RED] picture: the setting could not be sent to the game (" + e.getMessage() + "); it applies at the next start"); return; }
         if (stretch != runStretch || sz != runPictureSize) Native.note("picture: " + (stretch ? "stretched" : "fitted") + " at " + sz + " % (the in-game panel)");
         runStretch = stretch; runPictureSize = sz;
-        controls.setPicture(stretch, sz);
+        ownControls.setPicture(stretch, sz);
     }
 
     /**
@@ -1327,7 +1328,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         overlay.setVisibility(View.GONE);
         input = Native.hasInput();
         started = true;
-        controls.setPicture(runStretch, runPictureSize);
+        ownControls.setPicture(runStretch, runPictureSize);
         hostSetup();
         prewarmTick();   // PEANUTS: restore the progress cover after recreation
         // The host is still stopped (the screen that went sent onStop; nothing runs before onStart). It stays paused when it was (the in-game panel's Pause, or a return
@@ -1878,7 +1879,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         pausedView.setVisibility(View.VISIBLE);
     }
 
-    private void unpause() {
+    void unpause() {
         if (!paused) return;
         paused = false;
         pausedView.setVisibility(View.GONE);
@@ -1924,6 +1925,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus && controls != null) controls.refreshPrefs();   // back from Settings (on-screen controller page): its changes
+        if (hasFocus) dev.peanuts.DexWindow.fill(this);   // on DeX or a desktop: the whole screen, not a window
         if (hasFocus) immersive();   // the bars come back after a dialog, the keyboard or the notification shade
         else combo.reset();   // a dialog or the background: the combination's keys may come up elsewhere
         // Gamepad sticks, triggers and a DualShock's d-pad (hat axes) come as joystick motion events, which Android batches by default and hands over at the window's next
@@ -1991,7 +1993,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         resumedNow = false;
         rotationWatch.pause();   // PEANUTS: #811
         if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
-        if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, controls.pictureRect(), titleId());   // the layout editor's background
+        if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, ownControls.pictureRect(), titleId());   // the layout editor's background
         super.onPause();
     }
     @Override protected void onStop() {
@@ -2164,6 +2166,40 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         return true;
     }
     void touchPlays(boolean on) { controls.setTouchPlays(on); }
+    // ---- The device's screen as the controller while the game is on a TV, a monitor or DeX (PhonePad) ----
+    static GameActivity running() { return activeInstance; }
+    boolean isPaused() { return paused; }
+
+    /** The controls for the device's screen (c, a window there), which have the host from now on */
+    TouchControls padOpened(Context c, TouchControls.Pad pad) {
+        TouchControls t = new TouchControls(c, Native.hasInput());
+        t.pad(pad);
+        t.setGame(titleId());
+        t.openSettings = panel::open;
+        t.onHome = () -> InGamePanel.toggle(this, false);
+        t.onCapture = ownControls.onCapture;
+        t.onEditStart = () -> InGamePanel.closeOne();
+        ownControls.letGo();
+        ownControls.relay(true);
+        controls = t;
+        t.setGamepad(ownControls.padUsed());   // Auto: a controller in use keeps them hidden here too
+        t.setMode(TouchControls.mode(this, titleId()));
+        Native.note("the device's screen is the controller: the game is on another display");
+        return t;
+    }
+
+    void padClosed(TouchControls t) {
+        if (controls != t) return;
+        t.letGo();
+        controls = ownControls;
+        ownControls.setGamepad(t.padUsed());
+        ownControls.relay(false);
+        Native.note("the device's screen is no controller any more");
+    }
+
+    /** Whether this window leaves the on-screen controls to the device's screen: it is on a TV */
+    void padAway(boolean on) { if (ownControls != null) ownControls.park(on); }
+
     /** A TV or monitor: the game is on one, or one is connected (the controllers are the players there, PadOrder.tv) */
     private boolean onTv() { return dev.peanuts.Screens.onTv(this) || dev.peanuts.Screens.tvConnected(this); }
 }

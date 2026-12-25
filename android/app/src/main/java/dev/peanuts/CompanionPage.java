@@ -30,7 +30,7 @@ import java.util.Map;
  * (dev.peanuts.Screens), CompanionDialog over the game, and CompanionBeside beside it on one screen (there in a SurfaceView of its own: see PageSurface). With a companion package loaded, the host's DSMod runtime rasterises the page and this shows it as a bitmap, scaled to
  * fit the display, and sends touches back in page pixels. Without one, the host's snapshot (frames, build, chains, scan) is shown as text: the development view.
  */
-final class CompanionPage {
+final class CompanionPage implements dev.nxnative.android.PhonePad.Page {
     private static final int POLL_MS = 33;        // frames: the page follows the game's rate
     private static final int TEXT_POLL_MS = 250;  // the text view
     private final String gameName;
@@ -215,6 +215,14 @@ final class CompanionPage {
         }
         return true;
     }
+
+    /** The device's screen is the controller (PhonePad): its controls take every touch, and hand this page the fingers that came down on it */
+    @Override public void finger(int id, float x, float y, boolean down) {
+        tellPanel();
+        if (!panelSet) return;
+        try { PageTap.touch(this, id, x, y, down); } catch (UnsatisfiedLinkError ignored) { }
+    }
+    @Override public float aspect() { return pw > 0 && ph > 0 ? pw / (float) ph : 0; }
 
     /** The battery, every few seconds, for a companion that shows it */
     private long batteryAt;

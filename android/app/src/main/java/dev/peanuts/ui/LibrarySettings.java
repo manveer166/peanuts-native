@@ -128,6 +128,11 @@ public final class LibrarySettings {
             refreshRows();
         });
         card.addView(tvRow.view);
+        // Controller on this device: the device's screen while the game is on a TV or DeX (dev.nxnative.android.PhonePad)
+        PUi.Setting phonePad = new PUi.Setting(a, "", "Controller on this device", null).value("While a game is on a TV, a monitor or DeX, this screen shows the on-screen controls and the companion")
+                .toggle(a, PeanutsPrefs.phonePad(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.phonePad(a, on); });
+        phonePad.view.setOnClickListener(v -> phonePad.toggle.toggle());
+        card.addView(phonePad.view);
         // Bottom screen (BottomScreen) and Games without a companion: what a second screen shows, only where there is one (BottomScreen and the game's page
         // use the device's own second screen only, dev.peanuts.Screens.deviceScreen); Settings › Screens names them in a line on any other device (ScreensCard)
         bottomRow = gamesRow = null;

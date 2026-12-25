@@ -331,7 +331,13 @@ public final class PeanutsPrefs {
 
     /** Settings › TV and monitors (dev.peanuts.Screens, #358): true a game plays on a connected TV or monitor; false (the default) the system decides what the TV
      *  shows (Android mirrors the screen, a handheld's firmware may turn its own screens off), and Peanuts only keeps its pages off the TV */
-    public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }
+    public static boolean tvPlay(Context c) { return DEX && !of(c).contains("tv_play") || of(c).getBoolean("tv_play", false); }
+    /** A Peanuts DeX build (-PnxDex=true): a game goes to a connected monitor by itself, and this device is its controller, until Settings say otherwise */
+    private static final boolean DEX = dev.nxnative.android.BuildConfig.NX_DEX;
+    /** Settings › Screens › Controller on this device (dev.nxnative.android.PhonePad): while a game is on a TV, a monitor or Samsung DeX, the device's screen shows
+     *  the on-screen controls, with the game's companion between them. Off (the default but for a DeX build): the companion alone, or black */
+    public static boolean phonePad(Context c) { return of(c).getBoolean("phone_pad", DEX); }
+    public static void phonePad(Context c, boolean on) { of(c).edit().putBoolean("phone_pad", on).commit(); }
     public static void tvPlay(Context c, boolean on) { of(c).edit().putBoolean("tv_play", on).apply(); }
     /** Settings › Screens › Companion on a TV (#1087): while a game plays on the device, its companion goes to a connected TV or monitor. Play on the TV
      *  ({@link #tvPlay}) comes first: with it on, the game goes to the TV and the companion stays on the device */

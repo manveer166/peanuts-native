@@ -261,7 +261,10 @@ public final class Companion {
      */
     private static void cover(Activity game) {
         if (stopped || away || game.isFinishing() || game.isDestroyed()) return;
-        if (!(tvRun && Screens.onTv(game))) {
+        boolean pad = padWanted(game);
+        dev.nxnative.android.PhonePad.onTv(game, pad);
+        DexWindow.fill(game);
+        if (!((tvRun || pad) && Screens.onTv(game))) {
             if (screenUp && !screenPage) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game is on a screen of the device again: the black screen goes"); }
             return;
         }
@@ -303,6 +306,11 @@ public final class Companion {
         GameReturn.startedOn(game, id);   // the app's icon brings it back there
         ui.postDelayed(() -> { if (decidingGame == game) place(game); }, MOVE_HOME_MS + 100);
     }
+    /** Settings › Screens › Controller on this device: the game is on a TV, a monitor or DeX, wherever it was started, and the device's screen is its controller */
+    private static boolean padWanted(Activity game) { return PeanutsPrefs.phonePad(game) && Screens.onTv(game); }
+    /** The same for CompanionScreen, which is up now */
+    static boolean padHere() { Activity g = decidingGame; return g != null && !stopped && padWanted(g); }
+
     /** The display the game was started on (ScreenPlace), INVALID_DISPLAY once it is gone or refused the game */
     private static int home = Display.INVALID_DISPLAY;
     /** When the game was last sent home (uptime), 0: not in this round */
@@ -469,7 +477,11 @@ public final class Companion {
                 CompanionBeside.update();   // the TV that had the companion went: beside the game again at once
                 ui.postDelayed(() -> { if (decidingGame == game) place(game); }, DISPLAY_SETTLE_MS);   // Android moves the game's task off that display: CompanionScreen must not stay under it
             }
-            @Override public void onDisplayChanged(int id) {}
+            @Override public void onDisplayChanged(int id) {   // the device's screen is on again: DeX may start with it off, and the controller waits for it
+                if (id != Display.DEFAULT_DISPLAY || screenUp || stopped || away || !padWanted(game)) return;
+                Display d = dm.getDisplay(id);
+                if (d != null && d.getState() == Display.STATE_ON) place(game);
+            }
         };
         dm.registerDisplayListener(listener, null);
         listenerDm = dm;

@@ -234,6 +234,74 @@ final class TouchControls extends View {
 
     private void note(String line) { if (host) Native.note(line); }
 
+    // ---- The device's screen as the controller, the game on a TV (PhonePad) ----
+    /** What the controls on the device's screen hand on: fingers on the companion's page, and where that page goes ({x, y, w, h}, pixels) */
+    interface Pad { void finger(int id, float x, float y, boolean down); void placed(float[] at); }
+    private Pad pad;               // on the device's screen; null in the game's window
+    private float padAspect, padTop;
+    private float[] padAt = new float[4];
+    private final java.util.HashSet<Integer> onPage = new java.util.HashSet<>();   // the fingers the page has
+    // In the game's window: parked, the game is on a TV and no controls are drawn there; relayed, those on the device's screen have the host
+    private boolean parked, relayed;
+    /** The game's picture as the host is told it from the device's screen: beside the view, so that no finger there is the game's touchscreen by its place */
+    private static final float ASIDE = 2;
+    private static final int RELAY = 40;   // a relayed finger's id: past Android's (31) and the taps' (32, 33)
+    private final java.util.HashSet<Integer> relaying = new java.util.HashSet<>();
+
+    void pad(Pad p) { pad = p; }
+    boolean padUsed() { return rule.padUsed(); }
+    /** The companion page's shape (0: none) */
+    void padPage(float aspect) { if (pad != null && Math.abs(aspect - padAspect) > 0.001f) { padAspect = aspect; placePage(); } }
+    /** What the display's cutout takes at the top of this view */
+    void padTop(int px) { if (pad != null && px != padTop) { padTop = px; placePage(); } }
+
+    private void placePage() {
+        int w = getWidth(), h = getHeight();
+        if (pad == null || w <= 0 || h <= 0) return;
+        padAt = dev.peanuts.touch.PadPage.rect(w, h, padAspect, padTop, 6 * unit(), active() || editing ? n : 0, cx, cy, r);
+        picX = padAt[0] / w; picY = padAt[1] / h; picW = padAt[2] / w; picH = padAt[3] / h;
+        pad.placed(padAt.clone());
+        invalidate();
+    }
+
+    void park(boolean on) { if (parked != on) { parked = on; if (!relayed) apply(); } }
+    /** On: another view has the host. Off: this one tells it its layout again */
+    void relay(boolean on) { if (relayed != on) { relayed = on; relaying.clear(); if (!on) relayout(); invalidate(); } }
+
+    /** Every finger of this view is gone for the host */
+    void letGo() {
+        if (input) Native.touch2(MotionEvent.ACTION_CANCEL, 0, 0, 0, 0);
+        if (pad != null) for (int id : onPage) pad.finger(id, 0, 0, false);
+        onPage.clear(); dropped.clear(); ownPtr.clear(); Arrays.fill(held, false); Arrays.fill(floatId, -1);
+        Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
+        toggleId = -1; removeCallbacks(longPress);
+        invalidate();
+    }
+
+    /** A click or a touch on the game's window while the device's screen is the controller: the game's touchscreen, at the same place of the picture */
+    private boolean relayTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (!input) return true;
+        if (act == MotionEvent.ACTION_CANCEL) {
+            for (int id : relaying) Native.touch2(MotionEvent.ACTION_POINTER_UP, id, ASIDE, 0, 0);
+            relaying.clear();
+            return true;
+        }
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            if (act != MotionEvent.ACTION_MOVE && i != e.getActionIndex()) continue;
+            int id = RELAY + e.getPointerId(i);
+            float x = (e.getX(i) / getWidth() - picX) / picW, y = (e.getY(i) / getHeight() - picY) / picH;
+            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
+                if (x < 0 || x > 1 || y < 0 || y > 1) continue;   // beside the picture
+                relaying.add(id);
+            } else if (!relaying.contains(id)) continue;
+            Native.touch2(act == MotionEvent.ACTION_DOWN ? MotionEvent.ACTION_POINTER_DOWN : act == MotionEvent.ACTION_UP ? MotionEvent.ACTION_POINTER_UP : act, id, ASIDE + x, y, 0);
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) relaying.remove(id);
+        }
+        return true;
+    }
+
+
 
     private boolean touchPlays;
     /** The controls can be drawn in this game (the host took their layout) */
@@ -261,7 +329,7 @@ final class TouchControls extends View {
 
     private boolean active() { return visible() && (shown || !button); }
     /** Whether the controls would show now but for Hide after no touch: only then does it hide them, and only then is the touch that wakes them dropped */
-    private boolean wouldShow() { return available && (mode == MODE_ON || mode == MODE_AUTO && !rule.padUsed()) && (shown || !button); }
+    private boolean wouldShow() { return available && !parked && (mode == MODE_ON || mode == MODE_AUTO && !rule.padUsed()) && (shown || !button); }
 
     static final int MODE_AUTO = 0, MODE_ON = 1, MODE_OFF = 2;
     static final String[] MODE_NAMES = {"Auto", "On", "Off"};
@@ -310,7 +378,7 @@ final class TouchControls extends View {
     private final long[] waitT = {-1, -1};
     private final float[] waitX = new float[2], waitY = new float[2];
     /** Whether anything is drawn, the show / hide button included; onSwitch gets each change (GameActivity: the panel's handle) */
-    private boolean visible() { return available && rule.shown(mode); }
+    private boolean visible() { return available && !parked && rule.shown(mode); }
     java.util.function.Consumer<Boolean> onSwitch;
     private boolean told = true;
     private void tell() { boolean v = mode == MODE_ON || mode == MODE_AUTO && !rule.padUsed(); if (v != told) { told = v; if (onSwitch != null) onSwitch.accept(v); } }
@@ -324,10 +392,11 @@ final class TouchControls extends View {
     }
 
     private void apply() {
-        if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
+        if (input && !relayed) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
         scheduleHide();
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
         if (!active() || editing) Arrays.fill(floatId, -1);   // disabled: the host let go of every pointer (it keeps them while it stays enabled)
+        placePage();   // hidden controls leave the companion's page the whole of the device's screen
         invalidate();
     }
 
@@ -422,8 +491,9 @@ final class TouchControls extends View {
         }
         float[] p = PictureFit.rect(w, h, placeX, placeY, stretch, pictureSize, aspect);
         picX = p[0]; picY = p[1]; picW = p[2]; picH = p[3];
-        if (input) {
-            Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH);
+        if (input && !relayed) {
+            if (pad != null) { Native.picturePlace(0.5f, 0.5f); Native.touchLayout(w, h, ASIDE, 0, 1, 1); }   // the game's picture is on the TV, in the middle
+            else { Native.picturePlace(placeX, placeY); Native.touchLayout(w, h, picX, picY, picW, picH); }
             SharedPreferences t = prefs();   // the feel: no rows yet, the defaults unless the store has values
             Native.touchTune(t.getInt("pair", 50), t.getInt("diagonal", 80), t.getBoolean("dpad_slide", true), t.getInt("method", 0), t.getInt("contact", 100));
         }
@@ -459,7 +529,7 @@ final class TouchControls extends View {
             f[6 * i] = kind[i]; f[6 * i + 1] = buttons[i]; f[6 * i + 2] = stick[i];
             f[6 * i + 3] = cx[i] / w - (kind[i] == STICK && smode[stick[i]] != StickFloat.FIXED ? PARK : 0); f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = r[i] / h;
         }
-        int kept = input ? Native.touchControlsSet(f) : host ? -1 : nHost;   // without a host nothing is handed over, and everything is drawn
+        int kept = relayed ? nHost : input ? Native.touchControlsSet(f) : host ? -1 : nHost;   // without a host nothing is handed over, and everything is drawn
         Arrays.fill(floatId, -1);   // a new layout: the host let go of every pointer
         boolean was = available;
         available = kept == nHost;
@@ -536,7 +606,10 @@ final class TouchControls extends View {
         cs = GameLayouts.near(game, doc, prof, gameKey != null && !(editing && !forGame));   // a layout made on a screen of a near shape (another device's)
         if (cs != null) { placed = true; source = "placed for a screen of a near shape"; return ControlsDoc.copy(cs); }
         placed = false; source = "the default";
-        return Defaults.controls(w >= h, Defaults.band(h, unitSize(w, h)));
+        if (pad == null) return Defaults.controls(w >= h, Defaults.band(h, unitSize(w, h)));
+        cs = Defaults.controls(dev.peanuts.touch.PadPage.wide(w, h, u), Defaults.band(h, unitSize(w, h)));
+        for (ControlsDoc.Control c : cs) if (ControlsDoc.HOME.equals(c.kind)) c.shown = true;   // the way to the in-game menu: the TV takes no touch
+        return cs;
     }
 
     /** The saved layout for all games could not be read the last time it was read: its text is kept in the pref "layout.bak" and nothing writes over it but the
@@ -587,7 +660,7 @@ final class TouchControls extends View {
     }
 
     private void load() {
-        button = prefs().getBoolean(own(prefs(), "button"), true);
+        button = pad == null && prefs().getBoolean(own(prefs(), "button"), true);   // on the device's screen it would lie on the companion's page: Home and Back open the menu
         doc = readDoc(GameLayouts.ALL);
         game = gameKey == null ? null : readDoc(gameKey);
         legacy = null;
@@ -595,7 +668,7 @@ final class TouchControls extends View {
             float[][] g = new float[LegacyLayout.GROUPS][];
             for (int k = 0; k < LegacyLayout.GROUPS; k++) g[k] = LegacyLayout.group(prefs().getString("group" + k + "@" + prof, null));
             detach = Boolean.TRUE.equals(prefs().getAll().get("detach"));   // L3 / R3 apart from their sticks, as an earlier proposal kept it
-            if (LegacyLayout.moved(g, detach)) legacy = g;
+            if (LegacyLayout.moved(g, detach) && pad == null) legacy = g;   // moved over from a game's own window, where its picture is
         }
         String[] v = prefs().getString("picture@" + prof, "0.5 " + defY()).split(" ");
         try { placeX = Float.parseFloat(v[0]); placeY = Float.parseFloat(v[1]); } catch (RuntimeException e) { placeX = 0.5f; placeY = defY(); }
@@ -834,7 +907,7 @@ final class TouchControls extends View {
                 if (!editor.barOpen()) for (int k = 0; k < tool.length; k++) if (tool[k] != null && tool[k].contains(x, y)) { toolTap(k); return true; }
                 int j = EditorModel.hit(cx, cy, r, n, x, y, 10 * unit());
                 if (j >= 0) { dragI = src[j]; startX = editor.get(dragI).x; startY = editor.get(dragI).y; }
-                else if (x >= picX * w && x <= (picX + picW) * w && y >= picY * h && y <= (picY + picH) * h) dragI = PICTURE;
+                else if (pad == null && x >= picX * w && x <= (picX + picW) * w && y >= picY * h && y <= (picY + picH) * h) dragI = PICTURE;
                 invalidate();
                 return true;
             }
@@ -1009,6 +1082,7 @@ final class TouchControls extends View {
         else if (k == T_GRID) { editor.grid = !editor.grid; prefs().edit().putBoolean("grid", editor.grid).commit(); }
         else if (k == T_BUTTONS) buttonsDialog(null);
         else if (k == T_COLORS) colorsDialog();
+        else if (k < T_RESET && pad != null) return;   // the page goes where the controls leave it room
         else if (k < T_RESET) { placeY = (k - T_TOP) * 0.5f; relayout(); savePicture(); }
         else if (k == T_RESET) {
             if (!(getContext() instanceof Activity)) return;
@@ -1028,7 +1102,7 @@ final class TouchControls extends View {
      *  game's touchscreen, never a floated stick. In landscape the picture spans the height, so there is no other room for the thumbs and this never applies */
     private boolean onPicture(float x, float y) {
         int w = getWidth(), h = getHeight();
-        return h > w && x >= picX * w && x <= (picX + picW) * w && y >= picY * h && y <= (picY + picH) * h;
+        return (pad != null || h > w) && x >= picX * w && x <= (picX + picW) * w && y >= picY * h && y <= (picY + picH) * h;
     }
 
     private void send(int action, int id, float x, float y, long t, float major) {
@@ -1042,7 +1116,7 @@ final class TouchControls extends View {
                 waitT[s] = -1;
                 if (st != StickFloat.FLOAT) {   // lifted before it moved: a tap where it came down goes to the game's touchscreen, a rested thumb to nothing
                     floatId[s] = -1; invalidate();   // drawn back home
-                    if (st == StickFloat.TAP && input) tap(s, waitX[s] / w, waitY[s] / h, held);
+                    if (st == StickFloat.TAP && input && pad == null) tap(s, waitX[s] / w, waitY[s] / h, held);
                     return;
                 }
                 if (input) Native.touch2(MotionEvent.ACTION_POINTER_DOWN, id, (waitX[s] + floatDx[s]) / w, (waitY[s] + floatDy[s]) / h, major / h);   // it moved: the stick, from its centre
@@ -1079,6 +1153,7 @@ final class TouchControls extends View {
     private boolean onToggle(float x, float y) { float dx = x - tx, dy = y - ty, g = tr * 2.4f; return button && visible() && dx * dx + dy * dy <= g * g; }   // 24 units: a 48 dp target
 
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (relayed) return relayTouch(e);
         if (editing) return editTouch(e);
         if (!host) {   // Settings' preview: its page does not scroll while a finger is on it; a tap opens the editor full screen (onTap)
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
@@ -1089,13 +1164,14 @@ final class TouchControls extends View {
         int act = e.getActionMasked();
         long now = e.getEventTime();
         if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
-            if (available && rule.touchAfterPad(mode)) {   // Auto, hidden by a controller: this touch brings them back and counts, pressing what it lands on
+            boolean toPage = pad != null && !active() && onPicture(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()));   // the page has the screen while a controller plays: a finger on it is the page's alone
+            if (available && !toPage && rule.touchAfterPad(mode)) {   // Auto, hidden by a controller: this touch brings them back and counts, pressing what it lands on
                 rule.wake(now);
                 note("on-screen controls shown again by a touch after a controller (Auto)");
                 tell();
                 apply();   // the host takes the controls again before this touch goes on to it below
             }
-            if (rule.down(now) && wouldShow()) {   // hidden after no touch: this touch only brings them back, and goes nowhere until it lifts
+            if (rule.down(now) && wouldShow() && !toPage) {   // hidden after no touch: this touch only brings them back, and goes nowhere until it lifts
                 dropped.add(e.getPointerId(e.getActionIndex()));
                 note("on-screen controls shown again by a touch");
                 apply();
@@ -1131,12 +1207,18 @@ final class TouchControls extends View {
                     invalidate();   // drawn under the thumb now, in this frame, not only once it moves
                     break;
                 }
+                if (pad != null && !(active() && onControls(e.getX(i), e.getY(i)))) {   // beside the controls: the companion's page, or nothing
+                    if (onPicture(e.getX(i), e.getY(i))) { onPage.add(id); pad.finger(id, e.getX(i) - padAt[0], e.getY(i) - padAt[1], true); }
+                    else dropped.add(id);
+                    break;
+                }
                 if (!beside && active() && !onControls(e.getX(i), e.getY(i))) { dropped.add(id); break; }   // Touch beside the buttons off: not the game's touchscreen
                 send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
                 break;
             }
             case MotionEvent.ACTION_MOVE:
-                for (int i = 0; i < e.getPointerCount(); i++) if (e.getPointerId(i) != toggleId && !dropped.contains(e.getPointerId(i)) && !ownPtr.containsKey(e.getPointerId(i))) send(act, e.getPointerId(i), e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+                for (int i = 0; i < e.getPointerCount(); i++) if (onPage.contains(e.getPointerId(i))) pad.finger(e.getPointerId(i), e.getX(i) - padAt[0], e.getY(i) - padAt[1], true);
+                else if (e.getPointerId(i) != toggleId && !dropped.contains(e.getPointerId(i)) && !ownPtr.containsKey(e.getPointerId(i))) send(act, e.getPointerId(i), e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
@@ -1147,6 +1229,7 @@ final class TouchControls extends View {
                     if (!toggleLong && onToggle(e.getX(i), e.getY(i))) toggle();
                     return true;
                 }
+                if (onPage.remove(id)) { pad.finger(id, e.getX(i) - padAt[0], e.getY(i) - padAt[1], false); scheduleHide(); return true; }
                 if (dropped.remove(id)) { scheduleHide(); return true; }
                 Integer own = ownPtr.remove(id);
                 if (own != null) {
@@ -1164,7 +1247,8 @@ final class TouchControls extends View {
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
-                dropped.clear(); ownPtr.clear(); Arrays.fill(held, false);
+                if (pad != null) for (int id : onPage) pad.finger(id, 0, 0, false);
+                onPage.clear(); dropped.clear(); ownPtr.clear(); Arrays.fill(held, false);
                 toggleId = -1;
                 removeCallbacks(longPress);
                 Arrays.fill(floatId, -1); invalidate();   // a floated stick goes back home, also at zero tilt

@@ -784,10 +784,11 @@ public final class InGamePanel {
     static void closeOne() { SidePanel o = one(); if (o != null) o.close(); }
 
     /** Whether Home, Back and − + open one menu instead of the game menu and the quick menu */
-    static boolean oneMode(Activity a) { return dev.peanuts.PeanutsPrefs.menuLayout(a) != dev.peanuts.PeanutsPrefs.LAYOUT_TWO; }
+    static boolean oneMode(Activity a) { return PhonePad.up() || dev.peanuts.PeanutsPrefs.menuLayout(a) != dev.peanuts.PeanutsPrefs.LAYOUT_TWO; }
 
     /** Whether the one menu is the bottom screen's: that layout and a second display now */
     static boolean bottomMode(Activity a) {
+        if (PhonePad.up()) return true;   // the game is on a TV: the menu comes up on the device's screen, where it can be tapped
         if (dev.peanuts.PeanutsPrefs.menuLayout(a) != dev.peanuts.PeanutsPrefs.LAYOUT_BOTTOM) return false;
         android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) a.getSystemService(android.content.Context.DISPLAY_SERVICE);
         return dm != null && dev.peanuts.Companion.second(a, dm) != null;
@@ -804,6 +805,7 @@ public final class InGamePanel {
      * menu on the tab shown last instead. True when it did
      */
     static boolean instead(SidePanel p) {
+        if (p == panelOf && PhonePad.up() && p.getContext() instanceof Activity) { openBottom((Activity) p.getContext(), false, false); return true; }
         if (p != panelOf || !(p.getContext() instanceof Activity) || !rightMode((Activity) p.getContext())) return false;
         openRight((Activity) p.getContext(), false, !p.isInTouchMode());
         return true;
@@ -874,7 +876,8 @@ public final class InGamePanel {
     static void openBottom(Activity a, boolean onGame, boolean pad) {
         android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) a.getSystemService(android.content.Context.DISPLAY_SERVICE);
         android.view.Display d = dm == null ? null : dev.peanuts.Companion.second(a, dm);
-        if (d == null || panelOf == null || menuRows == null) { openRight(a, onGame, pad); return; }
+        boolean phone = PhonePad.up();
+        if (d == null && !phone || panelOf == null || menuRows == null) { openRight(a, onGame, pad); return; }
         if (bottomPanel == null) {
             gameRows = gameRows(a, () -> bottomPanel);
             bottomPanel = oneMenu(a, gameRows);
@@ -883,7 +886,8 @@ public final class InGamePanel {
         if (panelOf.isOpen()) panelOf.close();
         if (menu != null && menu.isOpen()) menu.close(null);
         if (rightPanel != null && rightPanel.isOpen()) rightPanel.close();
-        if (bottomScreen == null) {
+        if (phone) PhonePad.menu(bottomPanel);
+        else if (bottomScreen == null) {
             try { bottomScreen = new dev.peanuts.ingame.BottomScreen(a, d, bottomPanel, InGamePanel::bottomTouched); bottomScreen.show(); }
             catch (RuntimeException e) { Native.note("[RED] [peanuts] the bottom screen's menu could not open: " + e); bottomScreen = null; openRight(a, onGame, pad); return; }
         }
@@ -937,8 +941,9 @@ public final class InGamePanel {
     static void closeBottom(boolean now) {
         if (now && bottomPanel != null && bottomPanel.isOpen()) { bottomPanel.close(); }
         if (now && topDim != null) { topDim.animate().cancel(); topDim.setAlpha(0f); topDim.setVisibility(View.GONE); }
-        if (bottomScreen == null) return;
         if (!now && bottomPanel != null && bottomPanel.isOpen()) return;
+        PhonePad.menuGone();
+        if (bottomScreen == null) return;
         dev.peanuts.ingame.BottomScreen s = bottomScreen;
         bottomScreen = null;
         s.release();

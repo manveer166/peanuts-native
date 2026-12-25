@@ -195,6 +195,17 @@ now**, **On the TV**, **Beside the game**, **On the device's screen**; for **Arr
 The app takes the device's own second screen for the companion: the first one Android reports besides the main one. A
 TV or monitor never counts as the device's second screen. Only the AYN Thor is tested as a dual-screen device.
 
+### Can the phone be the controller while the game is on a monitor or Samsung DeX?
+
+Yes. Turn on Settings › Screens › **Controller on this device**, and set **TV and monitors** to play on the TV. (In a
+Peanuts DeX build, made with `-PnxDex=true`, both are on from the start.) The game takes the whole monitor. The phone
+shows the companion with the on-screen controls around it, or the controls alone for a game without a companion.
+
+- **Home** on the phone opens the in-game menu there, and so does Back.
+- A connected controller hides the on-screen controls, and the companion takes the whole phone. A tap beside the
+  companion brings them back.
+- Take the monitor off and the game is back on the phone with its controls over it, as usual.
+
 ### Can a Pixel Watch show the companion?
 
 Only in an app built for it: the release APK does not have it. Built with `-PnxWatch=true`, with the watch app from

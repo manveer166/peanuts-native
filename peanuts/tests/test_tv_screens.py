@@ -90,7 +90,7 @@ class PlayOnTheTv(unittest.TestCase):
     def test_built_in_screen_black_while_on_the_tv(self):
         comp = read('dev/peanuts/Companion.java')
         cover = comp[comp.index('private static void cover(Activity game)'):comp.index('private static void toTv(')]
-        self.assertIn('tvRun && Screens.onTv(game)', cover)
+        self.assertIn('(tvRun || pad) && Screens.onTv(game)', cover)   # pad: Controller on this device (test_phone_pad.py)
         self.assertIn('screenPage = false;', cover)
         # the black screen goes as soon as the TV does, before Android moves the game under it
         removed = comp[comp.index('public void onDisplayRemoved(int id)'):comp.index('public void onDisplayChanged(int id)')]
@@ -150,7 +150,7 @@ class PlayOnTheTv(unittest.TestCase):
         self.assertIn('new PUi.Setting(a, "", "TV and monitors"', src)   # no emoji: the tile is an icon of Peanuts' set
         self.assertTrue((ROOT / 'android/app/src/peanuts/res/drawable/pi_tv.xml').is_file())
         sections = read('dev/peanuts/ui/SettingsSections.java')
-        self.assertIn('new Group("TV", r("TV and monitors", "tv"))', sections)   # Settings › Screens
+        self.assertIn('new Group("TV", r("TV and monitors", "tv"), r("Controller on this device", "touch-controls"))', sections)   # Settings › Screens
         self.assertIn('put(m, "TV and monitors",', read('dev/peanuts/ui/SettingsHelp.java'))
 
 
