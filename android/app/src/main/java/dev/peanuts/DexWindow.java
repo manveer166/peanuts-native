@@ -19,7 +19,7 @@ public final class DexWindow {
     /** The game's window has the focus, or its display changed */
     public static void fill(Activity a) {
         Display d = a.getDisplay();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || d == null || d.getDisplayId() == asked || !a.hasWindowFocus() || !Screens.onTv(a)) return;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || d == null || d.getDisplayId() == asked || !a.hasWindowFocus() || d.getDisplayId() == Display.DEFAULT_DISPLAY || !(PeanutsPrefs.DEX || Screens.onTv(a))) return;
         Rect w = a.getWindowManager().getCurrentWindowMetrics().getBounds(), all = a.getWindowManager().getMaximumWindowMetrics().getBounds();
         if (w.width() >= all.width() && w.height() >= all.height()) return;
         asked = d.getDisplayId();

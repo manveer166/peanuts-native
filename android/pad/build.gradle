@@ -1,0 +1,21 @@
+// Peanuts Pad, the controller app for the phone beside a Peanuts DeX build (android/pad/README.md). It works only with an app signed with the same key.
+plugins { id 'com.android.application' version '8.13.2' }
+def nxAppId = providers.gradleProperty('nxAppId').getOrElse('peanutsdex')
+def game = "dev.nxnative.android.$nxAppId"
+android {
+    namespace 'dev.peanuts.pad'
+    compileSdk 36
+    defaultConfig {
+        applicationId game + 'pad'
+        minSdk 31
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [game: game]
+        buildConfigField 'String', 'GAME', "\"$game\""
+    }
+    buildFeatures { buildConfig true }
+    sourceSets { main { java.srcDirs += 'src/shared/java' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}

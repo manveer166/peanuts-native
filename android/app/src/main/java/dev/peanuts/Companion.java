@@ -142,7 +142,7 @@ public final class Companion {
         away = false;
         if (stopped) return;
         tellPage(game, "free");
-        if (allowed) WatchHook.back(game);
+        if (allowed && pad == null) WatchHook.back(game);
         if (wanted >= 0 && !hidden) { if (GameScreen.mode() < 0) openPage(game); else GameScreen.back(); }
         place(game);   // the game may come back on another display (Recents): it goes home first, the companion is shown after that
     }
@@ -264,6 +264,8 @@ public final class Companion {
         boolean pad = padWanted(game);
         dev.nxnative.android.PhonePad.onTv(game, pad);
         DexWindow.fill(game);
+        PadLink.check();
+        if (padApp && pad) { if (screenUp) { screenUp = false; screenPage = false; CompanionScreen.close(); } return; }   // Peanuts Pad has the device's screen, when the player opens it
         if (!((tvRun || pad) && Screens.onTv(game))) {
             if (screenUp && !screenPage) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game is on a screen of the device again: the black screen goes"); }
             return;
@@ -307,7 +309,52 @@ public final class Companion {
         ui.postDelayed(() -> { if (decidingGame == game) place(game); }, MOVE_HOME_MS + 100);
     }
     /** Settings › Screens › Controller on this device: the game is on a TV, a monitor or DeX, wherever it was started, and the device's screen is its controller */
-    private static boolean padWanted(Activity game) { return PeanutsPrefs.phonePad(game) && Screens.onTv(game); }
+    private static boolean padWanted(Activity game) { return PeanutsPrefs.phonePad(game) && (Screens.onTv(game) || PeanutsPrefs.DEX && elsewhere(game)); }   // DeX: whatever kind of display Android says the desktop is
+    private static boolean elsewhere(Activity game) { return displayOf(game) != Display.DEFAULT_DISPLAY; }
+
+    // ---- Peanuts Pad (PadLink): the controller as an app of its own, which the player opens on the phone ----
+    /** Peanuts Pad is installed: the device's screen is its, and nothing of this app opens there by itself */
+    private static boolean padApp;
+    private static dev.nxnative.android.PhonePad pad;   // the view Peanuts Pad shows
+    private static CompanionPage padPage;
+
+    private static boolean padInstalled(Activity game) {
+        if (!PeanutsPrefs.DEX) return false;
+        try { game.getPackageManager().getPackageInfo(game.getPackageName() + "pad", 0); return true; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    private static PadLink.Game padGame(Activity game) {
+        return new PadLink.Game() {
+            @Override public boolean elsewhere() { return game == decidingGame && !stopped && Companion.elsewhere(game); }
+            @Override public String name() { return decidingGameName; }
+            @Override public android.view.View open(android.content.Context c, int top) {
+                if (screenUp) { screenUp = false; screenPage = false; CompanionScreen.close(); }
+                pad = dev.nxnative.android.PhonePad.open(c);
+                if (pad == null) return null;
+                pad.top(top);
+                WatchHook.away();   // a watch gives way while the phone is the second screen
+                padPage(c);
+                return pad;
+            }
+            @Override public void close() {
+                if (padPage != null) { padPage.stop(); padPage = null; }
+                if (pad != null) { pad.close(); pad = null; }
+                if (allowed && !away && !stopped && decidingGame == game) WatchHook.back(game);
+            }
+            @Override public void back() { gameBack(); }
+            @Override public void key(android.view.KeyEvent e) { gameKey(e); }
+            @Override public void motion(android.view.MotionEvent e) { gameMotion(e); }
+        };
+    }
+
+    /** The companion between Peanuts Pad's controls, once it has loaded */
+    private static void padPage(android.content.Context c) {
+        if (pad == null || padPage != null || !allowed) return;
+        padPage = new CompanionPage(c, null, decidingGameName);
+        pad.page(padPage.create(), padPage);
+        padPage.start();
+    }
     /** The same for CompanionScreen, which is up now */
     static boolean padHere() { Activity g = decidingGame; return g != null && !stopped && padWanted(g); }
 
@@ -454,6 +501,7 @@ public final class Companion {
         home = displayOf(game);
         movedHomeAt = 0;
         perDisplay = perDisplayFocus();
+        padApp = padInstalled(game);
         Screens.log(game, "the game starts on display " + home);
         DisplayManager dm = (DisplayManager) game.getSystemService(Activity.DISPLAY_SERVICE);
         listener = new DisplayManager.DisplayListener() {
@@ -496,6 +544,7 @@ public final class Companion {
         // (seen on the AYN Thor, 2026-11-23: one simulated TV taken off and another put on at once left the game on the built-in screen)
         Display tv = PeanutsPrefs.tvPlay(game) && !Screens.onTv(game) ? Screens.tv(game, home) : null;
         if (tv != null) toTv(game, tv.getDisplayId());
+        if (PeanutsPrefs.DEX) PadLink.start(game, padGame(game));
         GameHold.start(game, gameName);
         held = game.getApplicationContext();
     }
@@ -503,6 +552,7 @@ public final class Companion {
     public static void stop() {
         tell(held, "stopped");
         WatchHook.stop();
+        PadLink.stop();
         closeHere();
         CompanionBeside.stop();
         stopped = true;
@@ -543,13 +593,16 @@ public final class Companion {
         allowed = true;
         show(game, decidingGameName, dm);
         CompanionBeside.update();   // no screen took it: beside the game, with a controller
-        WatchHook.start(game, decidingGameName);   // a Pixel Watch can show it too (a -PnxWatch build; nothing otherwise)
+        if (pad != null) padPage(pad.getContext());
+        WatchHook.start(game, decidingGameName);
+        if (pad != null) WatchHook.away();   // Peanuts Pad has it first. A Pixel Watch can show it too (a -PnxWatch build; nothing otherwise)
     }
 
     private static void show(Activity game, String gameName, DisplayManager dm) {
         if (shown != null || screenUp && screenPage || away || hidden || game.isFinishing() || game.isDestroyed()) return;   // away: shown again by back(); hidden: by toggleScreen
         Display d = companionDisplay(game, dm);
         if (d == null) { Log.i(TAG, "no second display: companion not shown"); tell(game, "none"); return; }
+        if (d.getDisplayId() == Display.DEFAULT_DISPLAY && padApp && padWanted(game)) { wanted = -1; GameScreen.close(); if (pad != null) padPage(pad.getContext()); return; }
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {   // Swap screens or the TV: Android takes no Presentation there, the page gets an activity (CompanionScreen)
             try {
                 boolean wasBlack = screenUp;

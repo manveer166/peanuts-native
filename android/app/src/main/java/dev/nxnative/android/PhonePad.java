@@ -81,6 +81,9 @@ public final class PhonePad extends FrameLayout {
         look();
     }
 
+    /** The cutout's height at the top, for a window that hears of none (Peanuts Pad's) */
+    public void top(int px) { touch.padTop(px); }
+
     private void place(float[] at) {
         if (pageView == null || closed) return;
         LayoutParams l = (LayoutParams) pageView.getLayoutParams();
@@ -98,7 +101,7 @@ public final class PhonePad extends FrameLayout {
 
     @Override public WindowInsets onApplyWindowInsets(WindowInsets in) {
         android.view.DisplayCutout c = in.getDisplayCutout();
-        touch.padTop(c == null ? 0 : c.getSafeInsetTop());
+        if (c != null) touch.padTop(c.getSafeInsetTop());
         return super.onApplyWindowInsets(in);
     }
 

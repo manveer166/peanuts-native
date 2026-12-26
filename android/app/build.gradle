@@ -536,6 +536,7 @@ android {
         main {
             res.srcDirs += 'src/variant-test/res'
             java.srcDirs += 'src/ondevice/java'
+            java.srcDirs += '../pad/src/shared/java'   // PadProto, which Peanuts Pad takes too
             java.srcDirs += '../../dm/third_party/mistel/java'   // PEANUTS: Mistel's MIT library for .mncf cheat files, shipped unchanged (dm/third_party/mistel/README.md)
             if (nxWatch) {   // the watch link, and the messages it shares with the watch app
                 java.srcDirs += ['src/watch/java', '../watch/src/shared/java']

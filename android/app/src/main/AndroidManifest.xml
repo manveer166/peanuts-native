@@ -17,6 +17,10 @@
          they are not exported instead). Its name follows the application ID, so the dev build and the release each have their own -->
     <permission android:name="${applicationId}.permission.INTERNAL_BROADCAST" android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.INTERNAL_BROADCAST" />
+    <!-- Peanuts Pad (android/pad), the controller app on the phone while a game is on a monitor: only an app with this one's key reaches the game (dev.peanuts.PadLink) -->
+    <permission android:name="${applicationId}.permission.PAD" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.PAD" />
+    <queries><package android:name="${applicationId}pad" /></queries>
     <!-- PEANUTS end -->
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x402000" android:required="false" />
     <!-- allowNativeHeapPointerTagging off: the host hands malloc'd blocks to guest code, which must see untagged pointers (also turned off in nxhost_main) -->

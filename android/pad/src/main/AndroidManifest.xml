@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Declared by the game's app too, whichever is installed first: only apps with this key hold it (PadProto) -->
+    <permission android:name="${game}.permission.PAD" android:protectionLevel="signature" />
+    <uses-permission android:name="${game}.permission.PAD" />
+    <queries><package android:name="${game}" /></queries>
+    <application android:label="Peanuts Pad" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" android:hasCode="true">
+        <activity android:name="dev.peanuts.pad.PadActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
